@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAS</title><meta name="robots" content="noindex">
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1220;color:#e2e8f0;font:16px/1.7 system-ui,Tahoma,sans-serif;text-align:center}
+.c{padding:28px 22px;max-width:360px}
+b{display:block;font-size:22px;margin-bottom:6px}
+a.btn{display:inline-block;margin-top:16px;padding:12px 26px;border-radius:14px;background:#0f9b8e;color:#fff;text-decoration:none;font-weight:700}
+small{display:block;margin-top:14px;color:#94a3b8}
+</style></head><body><div class="c">
+<b>SAS</b><div id="m">دا أفتح البرنامج…</div>
+<a class="btn" id="go" href="#" style="display:none">افتح البرنامج</a>
+<small id="s"></small></div>
+<script>
+const M = document.getElementById("m"), G = document.getElementById("go"), S = document.getElementById("s");
+const SRC = ["https://api.github.com/repos/AliHAshim89/sas-where/contents/where.json",
+             "https://raw.githubusercontent.com/AliHAshim89/sas-where/main/where.json?t=" + Date.now()];
+async function where() {
+  for (const u of SRC) {
+    try {
+      const r = await fetch(u, {cache: "no-store", headers: u.includes("api.github") ? {Accept: "application/vnd.github.raw"} : {}});
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(d.url || "")) return d;
+    } catch (e) {}
+  }
+  return null;
+}
+(async () => {
+  const d = await where();
+  if (!d) { M.textContent = "ما گدرت أعرف عنوان الحاسبة هسة. جرب بعد شوية."; return; }
+  G.href = d.url; G.style.display = "inline-block"; S.textContent = "آخر عنوان: " + (d.at || "");
+  let up = false;
+  try { await fetch(d.url + "/healthz", {mode: "no-cors", cache: "no-store"}); up = true; } catch (e) {}
+  if (up) { M.textContent = "دا أوديك للبرنامج…"; location.replace(d.url); }
+  else M.textContent = "الحاسبة ما ترد هسة (يمكن مطفية، او العنوان دا يتغير). جرب بعد دقايق او دوس افتح البرنامج.";
+})();
+</script></body></html>
