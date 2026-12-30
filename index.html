@@ -12,6 +12,19 @@ small{display:block;margin-top:14px;color:#94a3b8}
 <a class="btn" id="go" href="#" style="display:none">افتح البرنامج</a>
 <small id="s"></small></div>
 <script>
+// #k=… : the program just gave this browser its device key (after one login). Kept only here, in this page's storage.
+if (location.hash.startsWith("#k=")) {
+  try { localStorage.setItem("sas_key", decodeURIComponent(location.hash.slice(3))); } catch (e) {}
+  history.replaceState(null, "", location.pathname);
+}
+const key = () => { try { return localStorage.getItem("sas_key") || ""; } catch (e) { return ""; } };
+function open_(url) {
+  const k = key();
+  if (!/^[A-Za-z0-9_-]{30,64}$/.test(k)) { location.replace(url + "/#where"); return; }   // no key yet: log in once, the key comes back here
+  const f = document.createElement("form"); f.method = "POST"; f.action = url + "/api/auth/devlogin";   // never in the address bar
+  const i = document.createElement("input"); i.type = "hidden"; i.name = "k"; i.value = k; f.appendChild(i);
+  document.body.appendChild(f); f.submit();
+}
 const M = document.getElementById("m"), G = document.getElementById("go"), S = document.getElementById("s");
 const SRC = ["https://api.github.com/repos/AliHAshim89/sas-where/contents/where.json",
              "https://raw.githubusercontent.com/AliHAshim89/sas-where/main/where.json?t=" + Date.now()];
@@ -29,10 +42,10 @@ async function where() {
 (async () => {
   const d = await where();
   if (!d) { M.textContent = "ما گدرت أعرف عنوان الحاسبة هسة. جرب بعد شوية."; return; }
-  G.href = d.url; G.style.display = "inline-block"; S.textContent = "آخر عنوان: " + (d.at || "");
+  G.href = d.url; G.onclick = e => { e.preventDefault(); open_(d.url); }; G.style.display = "inline-block"; S.textContent = "آخر عنوان: " + (d.at || "");
   let up = false;
   try { await fetch(d.url + "/healthz", {mode: "no-cors", cache: "no-store"}); up = true; } catch (e) {}
-  if (up) { M.textContent = "دا أوديك للبرنامج…"; location.replace(d.url); }
+  if (up) { M.textContent = "دا أوديك للبرنامج…"; open_(d.url); }
   else M.textContent = "الحاسبة ما ترد هسة (يمكن مطفية، او العنوان دا يتغير). جرب بعد دقايق او دوس افتح البرنامج.";
 })();
 </script></body></html>
