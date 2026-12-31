@@ -10,7 +10,7 @@ small{display:block;margin-top:14px;color:#94a3b8}
 </style></head><body><div class="c">
 <b>SAS</b><div id="m">دا أفتح البرنامج…</div>
 <a class="btn" id="go" href="#" style="display:none">افتح البرنامج</a>
-<small id="s"></small></div>
+<small id="s"></small><small id="loc" style="display:none">انت على نفس حاسبة البرنامج؟ <a href="http://127.0.0.1:8765/" style="color:#5eead4">افتحه من هنا مباشرة</a></small></div>
 <script>
 // #k=… : the program just gave this browser its device key (after one login). Kept only here, in this page's storage.
 if (location.hash.startsWith("#k=")) {
@@ -39,13 +39,25 @@ async function where() {
   }
   return null;
 }
+// the program itself must answer "ok": a Cloudflare error page (an address whose tunnel isn't connected yet) doesn't count
+async function answers(u) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 7000);
+  try { const r = await fetch(u + "/healthz", {cache: "no-store", signal: c.signal}); return r.ok && (await r.text()).trim() === "ok"; }
+  catch (e) { return false; } finally { clearTimeout(t); }
+}
+const desk = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent), L = document.getElementById("loc");
 (async () => {
-  const d = await where();
-  if (!d) { M.textContent = "ما گدرت أعرف عنوان الحاسبة هسة. جرب بعد شوية."; return; }
-  G.href = d.url; G.onclick = e => { e.preventDefault(); open_(d.url); }; G.style.display = "inline-block"; S.textContent = "آخر عنوان: " + (d.at || "");
-  let up = false;
-  try { await fetch(d.url + "/healthz", {mode: "no-cors", cache: "no-store"}); up = true; } catch (e) {}
-  if (up) { M.textContent = "دا أوديك للبرنامج…"; open_(d.url); }
-  else M.textContent = "الحاسبة ما ترد هسة (يمكن مطفية، او العنوان دا يتغير). جرب بعد دقايق او دوس افتح البرنامج.";
+  let d = null, askAt = 0;
+  for (let i = 0; i < 90; i++) {   // the PC's address may be changing: keep trying by itself, about 10 minutes
+    if (Date.now() >= askAt) { d = (await where()) || d; askAt = Date.now() + 75e3; }   // GitHub allows 60 questions an hour
+    if (d) {
+      G.href = d.url; G.onclick = e => { e.preventDefault(); open_(d.url); }; S.textContent = "آخر عنوان: " + (d.at || "");
+      if (await answers(d.url)) { M.textContent = "دا أوديك للبرنامج…"; G.style.display = "inline-block"; open_(d.url); return; }
+      M.textContent = "الحاسبة ما ردت بعد. دا أجرب وحدي، خلي الصفحة مفتوحة…";
+    } else M.textContent = "ما گدرت أعرف عنوان الحاسبة. دا أجرب وحدي…";
+    if (desk) L.style.display = "block";
+    await new Promise(r => setTimeout(r, 5000));
+  }
+  M.textContent = "الحاسبة ما ترد (يمكن مطفية او بدون نت). حدّث الصفحة وجرب بعدين.";
 })();
 </script></body></html>
