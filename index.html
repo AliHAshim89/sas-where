@@ -17,12 +17,22 @@ if (location.hash.startsWith("#k=")) {
   try { localStorage.setItem("sas_key", decodeURIComponent(location.hash.slice(3))); } catch (e) {}
   history.replaceState(null, "", location.pathname);
 }
+// #go=apk / #go=tv (the program's "links" page): where to go once the program is found, also after the first login
+let GO = ""; const ADD = location.hash === "#add";
+try {
+  const m = /^#go=(apk|tv)$/.exec(location.hash); if (m) sessionStorage.setItem("sas_go", m[1]);
+  GO = sessionStorage.getItem("sas_go") || "";
+} catch (e) {}
+if (location.hash) history.replaceState(null, "", location.pathname);   // a saved bookmark or home-screen icon gets the plain link
+addEventListener("hashchange", () => location.reload());
 const key = () => { try { return localStorage.getItem("sas_key") || ""; } catch (e) { return ""; } };
 function open_(url) {
-  const k = key();
+  const k = key(), done = () => { try { sessionStorage.removeItem("sas_go"); } catch (e) {} };
+  if (GO === "apk") { done(); location.replace(url + "/app/SAS.apk"); return; }   // no login needed
   if (!/^[A-Za-z0-9_-]{30,64}$/.test(k)) { location.replace(url + "/#where"); return; }   // no key yet: log in once, the key comes back here
   const f = document.createElement("form"); f.method = "POST"; f.action = url + "/api/auth/devlogin";   // never in the address bar
   const i = document.createElement("input"); i.type = "hidden"; i.name = "k"; i.value = k; f.appendChild(i);
+  if (GO === "tv") { const t = document.createElement("input"); t.type = "hidden"; t.name = "to"; t.value = "tv"; f.appendChild(t); done(); }
   document.body.appendChild(f); f.submit();
 }
 const M = document.getElementById("m"), G = document.getElementById("go"), S = document.getElementById("s");
@@ -61,6 +71,10 @@ async function spare() {   // wakes Render and opens it, unless the PC answers f
   }
 }
 (async () => {
+  if (ADD) {   // stay here so the phone saves this link, not the address behind it
+    M.innerHTML = "احفظ هذي الصفحة على شاشة الموبايل:<br>الآيفون (سفاري): زر المشاركة ← إضافة للشاشة الرئيسية<br>الاندرويد (كروم): القائمة ⋮ ← إضافة للشاشة الرئيسية";
+    G.style.display = "inline-block"; await new Promise(r => { G.onclick = e => { e.preventDefault(); r(); }; }); G.style.display = "none";
+  }
   let d = null, askAt = 0, recent = 0; try { recent = +sessionStorage.getItem("sas_spare") || 0; } catch (e) {}
   if (Date.now() - recent < 180e3) spare();   // just logged in on the spare copy: back to it without waiting again
   for (let i = 0; i < 180 && !DONE; i++) {   // about 15 minutes
