@@ -26,38 +26,53 @@ function open_(url) {
   document.body.appendChild(f); f.submit();
 }
 const M = document.getElementById("m"), G = document.getElementById("go"), S = document.getElementById("s");
-const SRC = ["https://api.github.com/repos/AliHAshim89/sas-where/contents/where.json",
-             "https://raw.githubusercontent.com/AliHAshim89/sas-where/main/where.json?t=" + Date.now()];
+const API = "https://api.github.com/repos/AliHAshim89/sas-where/contents/where.json",
+      RAW = "https://raw.githubusercontent.com/AliHAshim89/sas-where/main/where.json?t=",
+      RENDER = "https://sas-monitor.onrender.com";   // the spare copy: same users, same keys, same data; it sleeps, and takes about a minute to wake
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function get(u, ms, o) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(u, Object.assign({cache: "no-store", signal: c.signal}, o)); return r.ok ? await r.text() : null; }
+  catch (e) { return null; } finally { clearTimeout(t); }
+}
+/* where the PC is. {url, at}: it answers there. url empty: its old address is dead and the new one isn't ready.
+   The newest of the two copies wins: GitHub allows the first 60 times an hour, the second can be 5 minutes old. */
 async function where() {
-  for (const u of SRC) {
+  const l = await Promise.all([get(API, 8000, {headers: {Accept: "application/vnd.github.raw"}}), get(RAW + Date.now(), 8000)]);
+  let best = null;
+  for (const t of l) {
     try {
-      const r = await fetch(u, {cache: "no-store", headers: u.includes("api.github") ? {Accept: "application/vnd.github.raw"} : {}});
-      if (!r.ok) continue;
-      const d = await r.json();
-      if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(d.url || "")) return d;
+      const d = JSON.parse(t);
+      if (d && typeof d.url === "string" && (!d.url || /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(d.url)) && (!best || String(d.at) > String(best.at))) best = d;
     } catch (e) {}
   }
-  return null;
+  return best;
 }
-// the program itself must answer "ok": a Cloudflare error page (an address whose tunnel isn't connected yet) doesn't count
-async function answers(u) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), 7000);
-  try { const r = await fetch(u + "/healthz", {cache: "no-store", signal: c.signal}); return r.ok && (await r.text()).trim() === "ok"; }
-  catch (e) { return false; } finally { clearTimeout(t); }
-}
+// the program itself must answer "ok": an error page of Cloudflare or Render doesn't count
+const answers = async (u, ms) => ((await get(u + "/healthz", ms)) || "").trim() === "ok";
 const desk = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent), L = document.getElementById("loc");
-(async () => {
-  let d = null, askAt = 0;
-  for (let i = 0; i < 90; i++) {   // the PC's address may be changing: keep trying by itself, about 10 minutes
-    if (Date.now() >= askAt) { d = (await where()) || d; askAt = Date.now() + 75e3; }   // GitHub allows 60 questions an hour
-    if (d) {
-      G.href = d.url; G.onclick = e => { e.preventDefault(); open_(d.url); }; S.textContent = "آخر عنوان: " + (d.at || "");
-      if (await answers(d.url)) { M.textContent = "دا أوديك للبرنامج…"; G.style.display = "inline-block"; open_(d.url); return; }
-      M.textContent = "الحاسبة ما ردت بعد. دا أجرب وحدي، خلي الصفحة مفتوحة…";
-    } else M.textContent = "ما گدرت أعرف عنوان الحاسبة. دا أجرب وحدي…";
-    if (desk) L.style.display = "block";
-    await new Promise(r => setTimeout(r, 5000));
+let DONE = false, SPARE = false;
+function go(url, text) { if (DONE) return; DONE = true; M.textContent = text; G.href = url; G.onclick = e => { e.preventDefault(); open_(url); }; G.style.display = "inline-block"; open_(url); }
+async function spare() {   // wakes Render and opens it, unless the PC answers first
+  if (SPARE) return; SPARE = true;
+  while (!DONE) {
+    if (await answers(RENDER, 90e3)) { try { sessionStorage.setItem("sas_spare", Date.now()); } catch (e) {} go(RENDER, "الحاسبة ما ترد. دا أفتح النسخة الاحتياطية…"); return; }
+    await sleep(5000);
   }
-  M.textContent = "الحاسبة ما ترد (يمكن مطفية او بدون نت). حدّث الصفحة وجرب بعدين.";
+}
+(async () => {
+  let d = null, askAt = 0, recent = 0; try { recent = +sessionStorage.getItem("sas_spare") || 0; } catch (e) {}
+  if (Date.now() - recent < 180e3) spare();   // just logged in on the spare copy: back to it without waiting again
+  for (let i = 0; i < 180 && !DONE; i++) {   // about 15 minutes
+    if (Date.now() >= askAt) { d = (await where()) || d; askAt = Date.now() + 75e3; }
+    S.textContent = d && d.at ? "آخر تحديث للعنوان: " + d.at : "";
+    if (d && d.url && await answers(d.url, 7000)) { go(d.url, "دا أوديك للبرنامج…"); return; }
+    if (DONE) return;
+    if (i >= 1 || (d && !d.url)) spare();   // two tries on the PC, or it said itself that it has no address now
+    M.textContent = !navigator.onLine ? "ماكو انترنت على هذا الجهاز." : SPARE ? "الحاسبة ما ردت. دا أشغّل النسخة الاحتياطية، تاخذ دقيقة تقريباً…" : "دا أدور على الحاسبة…";
+    if (desk) L.style.display = "block";
+    await sleep(4000);
+  }
+  if (!DONE) M.textContent = "لا الحاسبة ولا النسخة الاحتياطية ترد. السيرفر ما يوصل، مو من الباسوورد. حدّث الصفحة بعد شوية.";
 })();
 </script></body></html>
